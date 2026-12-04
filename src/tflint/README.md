@@ -40,25 +40,4 @@ Jenkins stage
     }
   }
 ```
-
-
-
-## Gitlab-CI
-
-```yaml
-# Extensions de tests Tflint
-
-# Un runner docker est utilisé pour l'exécution des jobs
-# Les résultats des tests sont publiés au format Junit
-.tflint:
-  image: docker.io/ysebastia/tflint:0.66.0
-  stage: test
-  tags:
-    - docker
-  script:
-    - tflint --recursive --format=junit | tee tflint.xml
-  artifacts:
-    when: always
-    reports:
-      junit: tflint.xml
 ```
