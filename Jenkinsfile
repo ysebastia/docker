@@ -1,10 +1,14 @@
 // Commande dans un conteneur podman rootless sur l'agent (label 'podman') :
 // --user 0:0 = utilisateur jenkins de l'hote (pas de keep-id), espace de travail
-// sur /work (:Z), proxy fourni par containers.conf. La commande passe par une
+// sur /work (:Z), HOME hors de l'espace de travail ($WORKSPACE@tmp/home : garde
+// ~/.ansible d'une commande a l'autre sans que find . le parcoure),
+// proxy fourni par containers.conf. La commande passe par une
 // variable : pas de souci de quotes.
 def podman(String image, String cmd) {
   withEnv(["PODMAN_IMAGE=${image}", "PODMAN_CMD=${cmd}"]) {
-    sh '''podman run --rm --user 0:0 -v "$WORKSPACE:/work:Z" -w /work -e HOME=/work \\
+    sh '''mkdir -p "$WORKSPACE@tmp/home"
+      podman run --rm --user 0:0 -v "$WORKSPACE:/work:Z" -v "$WORKSPACE@tmp/home:/podman-home:Z" \\
+      -w /work -e HOME=/podman-home \\
       --entrypoint /bin/sh "$PODMAN_IMAGE" -c "$PODMAN_CMD"'''
   }
 }
