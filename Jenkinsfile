@@ -1,12 +1,43 @@
+// Commande dans un conteneur podman rootless sur l'agent (label 'podman') :
+// --user 0:0 = utilisateur jenkins de l'hote (pas de keep-id), espace de travail
+// sur /work (:Z), proxy fourni par containers.conf. La commande passe par une
+// variable : pas de souci de quotes.
+def podman(String image, String cmd) {
+  withEnv(["PODMAN_IMAGE=${image}", "PODMAN_CMD=${cmd}"]) {
+    sh '''podman run --rm --user 0:0 -v "$WORKSPACE:/work:Z" -w /work -e HOME=/work \\
+      --entrypoint /bin/sh "$PODMAN_IMAGE" -c "$PODMAN_CMD"'''
+  }
+}
+// Image d'outil construite depuis src/<outil> du depot (equivalent de l'ancien
+// agent dockerfile), taguee localement.
+def localTool(String tool) {
+  sh "podman build --build-arg https_proxy=${env.HTTPS_PROXY} -t localhost/ci/${tool} src/${tool}"
+  return "localhost/ci/${tool}"
+}
+// Construction et publication sur docker.io. Fichier d'authentification propre a
+// l'etape : les builds paralleles sur le meme agent ne partagent pas de login.
+def buildPush(String image, String args) {
+  withEnv(["PODMAN_IMAGE=docker.io/${image}", "PODMAN_ARGS=${args}"]) {
+    sh '''podman build $PODMAN_ARGS -t "$PODMAN_IMAGE"
+      AUTH=$(mktemp)
+      trap 'rm -f "$AUTH"' EXIT
+      echo "$DH_CREDS_PSW" | podman login --authfile "$AUTH" -u "$DH_CREDS_USR" --password-stdin docker.io
+      podman push --authfile "$AUTH" "$PODMAN_IMAGE"'''
+  }
+}
 def hadolint(quality) {
+  def image = localTool('hadolint')
   sh 'touch hadolint.json'
-  sh '/usr/local/bin/hadolint.bash | tee -a hadolint.json'
+  podman(image, '/usr/local/bin/hadolint.bash | tee -a hadolint.json')
   recordIssues enabledForFailure: true, qualityGates: [[threshold: quality, type: 'TOTAL', unstable: false]], tools: [hadoLint(pattern: 'hadolint.json')]
   archiveArtifacts artifacts: 'hadolint.json', followSymlinks: false
   sh 'rm hadolint.json'
 }
 pipeline {
-    agent {label 'docker'}
+    // Un agent par etape (agent unique a 2 executeurs : pas d'executeur garde
+    // par le pipeline pendant les etapes paralleles). Chaque agent recupere la
+    // branche construite (checkout scm implicite du multibranch).
+    agent none
     environment {
         DH_CREDS=credentials('docker')
         QUALITY_DOCKERFILE = "1"
@@ -33,156 +64,123 @@ pipeline {
         release_yamllint = "ysebastia/yamllint:1.38.0"
     }
     stages {
-        stage ('Checkout') {
-            steps {
-                checkout([
-                  $class: 'GitSCM',
-                  branches: [[name: '*/main']],
-                  extensions: [[$class: 'CleanBeforeCheckout', deleteUntrackedNestedRepositories: true]],
-                  userRemoteConfigs: [[url: 'https://github.com/ysebastia/docker.git']]
-              ])
-            }
-        }
         stage('QA') {
-        parallel {
-                stage ('cloc') {
-                  agent {
-                    dockerfile {
-                        additionalBuildArgs "--build-arg https_proxy=$HTTPS_PROXY"
-                        dir 'src/cloc'
-                        filename 'Dockerfile'
-                        label 'docker'
-                     }
-                  }
-                  steps {
-                      sh 'cloc --by-file --xml --fullpath --not-match-d="(build|vendor)" --out=build/cloc.xml ./'
-                      sloccountPublish encoding: '', pattern: 'build/cloc.xml'
-                      archiveArtifacts artifacts: 'build/cloc.xml', followSymlinks: false
-                      sh 'rm build/cloc.xml'
-                  }
-                }
-            stage ('hadolint') {
-                  agent {
-                    dockerfile {
-                      additionalBuildArgs "--build-arg https_proxy=$HTTPS_PROXY"
-                      dir 'src/hadolint'
-                      filename 'Dockerfile'
-                      label 'docker'
-                     }
-                  }
-                steps {
-                    hadolint(QUALITY_DOCKERFILE)
-                }
-            }
-                stage ('shellcheck') {
-                  agent {
-                    dockerfile {
-                        additionalBuildArgs "--build-arg https_proxy=$HTTPS_PROXY"
-                        dir 'src/shellcheck'
-                        filename 'Dockerfile'
-                        label 'docker'
-                     }
-                  }
-                  steps {
-                    sh 'touch shellcheck.xml'
-                      sh '/usr/local/bin/shellcheck.bash | tee -a shellcheck.xml'
-                  recordIssues(tools: [
-                      checkStyle(pattern: 'shellcheck.xml')
-                  ])
-                  archiveArtifacts artifacts: 'shellcheck.xml', followSymlinks: false
-                      sh 'rm shellcheck.xml'
-                  }
-                }
-        }
-        }
-        stage('Build #0') {
             parallel {
-                stage('wget') {
+                stage ('cloc') {
+                    agent { label 'podman' }
                     steps {
                         script {
-                            withDockerRegistry(credentialsId: 'docker') {
-                                docker.build("${env.release_wget}", "--build-arg https_proxy=$HTTPS_PROXY src/wget").push()
-                            }
+                            def image = localTool('cloc')
+                            sh 'mkdir -p build'
+                            podman(image, 'cloc --by-file --xml --fullpath --not-match-d="(build|vendor)" --out=build/cloc.xml ./')
                         }
+                        sloccountPublish encoding: '', pattern: 'build/cloc.xml'
+                        archiveArtifacts artifacts: 'build/cloc.xml', followSymlinks: false
+                        sh 'rm build/cloc.xml'
                     }
+                    post { always { cleanWs() } }
+                }
+                stage ('hadolint') {
+                    agent { label 'podman' }
+                    steps {
+                        hadolint(QUALITY_DOCKERFILE)
+                    }
+                    post { always { cleanWs() } }
+                }
+                stage ('shellcheck') {
+                    agent { label 'podman' }
+                    steps {
+                        script {
+                            def image = localTool('shellcheck')
+                            sh 'touch shellcheck.xml'
+                            podman(image, '/usr/local/bin/shellcheck.bash | tee -a shellcheck.xml')
+                        }
+                        recordIssues(tools: [
+                            checkStyle(pattern: 'shellcheck.xml')
+                        ])
+                        archiveArtifacts artifacts: 'shellcheck.xml', followSymlinks: false
+                        sh 'rm shellcheck.xml'
+                    }
+                    post { always { cleanWs() } }
+                }
+            }
+        }
+        // Publication sur docker.io depuis main uniquement.
+        stage('Build #0') {
+            when { branch 'main' }
+            parallel {
+                stage('wget') {
+                    agent { label 'podman' }
+                    steps {
+                        buildPush(env.release_wget, "--build-arg https_proxy=${env.HTTPS_PROXY} src/wget")
+                    }
+                    post { always { cleanWs() } }
                 }
             }
         }
         stage('Build #1') {
+            when { branch 'main' }
             parallel {
                 stage('cloc') {
+                    agent { label 'podman' }
                     steps {
-                        script {
-                            withDockerRegistry(credentialsId: 'docker') {
-                                docker.build("${env.release_cloc}", "--build-arg https_proxy=$HTTPS_PROXY src/cloc").push()
-                            }
-                        }
+                        buildPush(env.release_cloc, "--build-arg https_proxy=${env.HTTPS_PROXY} src/cloc")
                     }
+                    post { always { cleanWs() } }
                 }
                 stage('csslint') {
+                    agent { label 'podman' }
                     steps {
-                        script {
-                            withDockerRegistry(credentialsId: 'docker') {
-                                docker.build("${env.release_csslint}", "--build-arg https_proxy=$HTTPS_PROXY src/csslint").push()
-                            }
-                        }
+                        buildPush(env.release_csslint, "--build-arg https_proxy=${env.HTTPS_PROXY} src/csslint")
                     }
+                    post { always { cleanWs() } }
                 }
                 stage('hadolint') {
+                    agent { label 'podman' }
                     steps {
-                        script {
-                            withDockerRegistry(credentialsId: 'docker') {
-                                docker.build("${env.release_hadolint}", "--build-arg https_proxy=$HTTPS_PROXY src/hadolint").push()
-                            }
-                        }
+                        buildPush(env.release_hadolint, "--build-arg https_proxy=${env.HTTPS_PROXY} src/hadolint")
                     }
+                    post { always { cleanWs() } }
                 }
                 stage('helm') {
+                    agent { label 'podman' }
                     steps {
-                        script {
-                            withDockerRegistry(credentialsId: 'docker') {
-                                docker.build("${env.release_helm}", "--build-arg https_proxy=$HTTPS_PROXY --build-arg http_proxy=$HTTP_PROXY src/helm").push()
-                            }
-                        }
+                        buildPush(env.release_helm, "--build-arg https_proxy=${env.HTTPS_PROXY} --build-arg http_proxy=${env.HTTP_PROXY} src/helm")
                     }
+                    post { always { cleanWs() } }
                 }
                 stage('jscpd') {
+                    agent { label 'podman' }
                     steps {
-                        script {
-                            withDockerRegistry(credentialsId: 'docker') {
-                                docker.build("${env.release_jscpd}", "--build-arg https_proxy=$HTTPS_PROXY src/jscpd").push()
-                            }
-                        }
+                        buildPush(env.release_jscpd, "--build-arg https_proxy=${env.HTTPS_PROXY} src/jscpd")
                     }
-                }                
+                    post { always { cleanWs() } }
+                }
                 stage('shellcheck') {
+                    agent { label 'podman' }
                     steps {
-                        script {
-                            withDockerRegistry(credentialsId: 'docker') {
-                                docker.build("${env.release_shellcheck}", "--build-arg https_proxy=$HTTPS_PROXY src/shellcheck").push()
-                            }
-                        }
+                        buildPush(env.release_shellcheck, "--build-arg https_proxy=${env.HTTPS_PROXY} src/shellcheck")
                     }
+                    post { always { cleanWs() } }
                 }
                 stage('tflint') {
+                    agent { label 'podman' }
                     steps {
-                        script {
-                            withDockerRegistry(credentialsId: 'docker') {
-                                docker.build("${env.release_tflint}", "--build-arg https_proxy=$HTTPS_PROXY src/tflint").push()
-                            }
-                        }
+                        buildPush(env.release_tflint, "--build-arg https_proxy=${env.HTTPS_PROXY} src/tflint")
                     }
+                    post { always { cleanWs() } }
                 }
             }
         }
         stage('Build #2') {
+            when { branch 'main' }
             parallel {
                 stage('python') {
                     agent { label 'rhel' }
                     steps {
                         sh 'make python'
                         sh 'echo $DH_CREDS_PSW | podman login -u $DH_CREDS_USR --password-stdin docker.io'
-	                    sh "podman push docker.io/${env.release_ansible}"
+                        sh "podman push docker.io/${env.release_ansible}"
                         sh "podman push docker.io/${env.release_ansiblebuilder}"
                         sh "podman push docker.io/${env.release_ansiblelint}"
                         sh "podman push docker.io/${env.release_checkov}"
@@ -191,31 +189,29 @@ pipeline {
                         sh "podman push docker.io/${env.release_yamllint}"
                         sh 'podman logout docker.io'
                     }
-                }                
+                    post { always { cleanWs() } }
+                }
             }
         }
         stage('Build #3') {
+            when { branch 'main' }
             parallel {
                 stage('molecule') {
                     agent { label 'rhel' }
                     steps {
                         sh 'make molecule molecule_os'
                         sh 'echo $DH_CREDS_PSW | podman login -u $DH_CREDS_USR --password-stdin docker.io'
-	                    sh "podman push docker.io/${env.release_molecule}"
-	                    sh "podman push docker.io/${env.release_molecule_debian}"
-	                    sh "podman push docker.io/${env.release_molecule_rhel10}"
+                        sh "podman push docker.io/${env.release_molecule}"
+                        sh "podman push docker.io/${env.release_molecule_debian}"
+                        sh "podman push docker.io/${env.release_molecule_rhel10}"
                         sh "podman push docker.io/${env.release_molecule_rhel9}"
                         sh "podman push docker.io/${env.release_molecule_ubuntu22}"
                         sh "podman push docker.io/${env.release_molecule_ubuntu24}"
                         sh 'podman logout docker.io'
                     }
+                    post { always { cleanWs() } }
                 }
             }
         }
-    }
-    post {
-       always {
-         cleanWs()
-       }
     }
 }
