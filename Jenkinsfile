@@ -25,6 +25,8 @@ def buildPush(String image, String args) {
     sh '''podman build $PODMAN_ARGS -t "$PODMAN_IMAGE"
       AUTH=$(mktemp)
       trap 'rm -f "$AUTH"' EXIT
+      # podman login refuse un fichier vide (JSON invalide) : objet vide.
+      echo '{}' > "$AUTH"
       echo "$DH_CREDS_PSW" | podman login --authfile "$AUTH" -u "$DH_CREDS_USR" --password-stdin docker.io
       podman push --authfile "$AUTH" "$PODMAN_IMAGE"'''
   }
