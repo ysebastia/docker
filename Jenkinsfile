@@ -151,7 +151,8 @@ pipeline {
                 stage('helm') {
                     agent { label 'podman' }
                     steps {
-                        buildPush(env.release_helm, "--build-arg https_proxy=${env.HTTPS_PROXY} --build-arg http_proxy=${env.HTTP_PROXY} src/helm")
+                        // src/helm/Dockerfile attend HTTP(S)_PROXY en majuscules (ARG recopies en ENV).
+                        buildPush(env.release_helm, "--build-arg HTTPS_PROXY=${env.HTTPS_PROXY} --build-arg HTTP_PROXY=${env.HTTP_PROXY} src/helm")
                     }
                     post { always { cleanWs() } }
                 }
