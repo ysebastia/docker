@@ -48,14 +48,11 @@ pipeline {
         DH_CREDS=credentials('docker')
         QUALITY_DOCKERFILE = "1"
         release_ansible = "ysebastia/ansible:2.21.2"
-        release_ansiblebuilder = "ysebastia/ansible-builder:3.1.1"
         release_ansiblelint = "ysebastia/ansible-lint:26.6.0"
         release_checkov = "ysebastia/checkov:3.2.495"
         release_cloc = "ysebastia/cloc:2.08"
         release_csslint = "ysebastia/csslint:1.0.5-1"
         release_hadolint = "ysebastia/hadolint:2.14.0"
-        release_helm = "ysebastia/helm:3.19.1"
-        release_jscpd = "ysebastia/jscpd:3.5.10-1"
         release_molecule = "ysebastia/molecule:26.11.0"
         release_molecule_debian = "ysebastia/molecule:debian-13.7"
         release_molecule_rhel10 = "ysebastia/molecule:rhel-10.3"
@@ -65,8 +62,6 @@ pipeline {
         release_properdocs = "ysebastia/properdocs:1.6.7"
         release_pylint = "ysebastia/pylint:4.0.4"
         release_shellcheck = "ysebastia/shellcheck:0.11.0"
-        release_tflint = "ysebastia/tflint:0.66.0"
-        release_wget = "ysebastia/wget:1.25.0-r3"
         release_yamllint = "ysebastia/yamllint:1.38.0"
     }
     stages {
@@ -112,18 +107,6 @@ pipeline {
             }
         }
         // Publication sur docker.io depuis main uniquement.
-        stage('Build #0') {
-            when { branch 'main' }
-            parallel {
-                stage('wget') {
-                    agent { label 'podman' }
-                    steps {
-                        buildPush(env.release_wget, "--build-arg https_proxy=${env.HTTPS_PROXY} src/wget")
-                    }
-                    post { always { cleanWs() } }
-                }
-            }
-        }
         stage('Build #1') {
             when { branch 'main' }
             parallel {
@@ -148,32 +131,10 @@ pipeline {
                     }
                     post { always { cleanWs() } }
                 }
-                stage('helm') {
-                    agent { label 'podman' }
-                    steps {
-                        // src/helm/Dockerfile attend HTTP(S)_PROXY en majuscules (ARG recopies en ENV).
-                        buildPush(env.release_helm, "--build-arg HTTPS_PROXY=${env.HTTPS_PROXY} --build-arg HTTP_PROXY=${env.HTTP_PROXY} src/helm")
-                    }
-                    post { always { cleanWs() } }
-                }
-                stage('jscpd') {
-                    agent { label 'podman' }
-                    steps {
-                        buildPush(env.release_jscpd, "--build-arg https_proxy=${env.HTTPS_PROXY} src/jscpd")
-                    }
-                    post { always { cleanWs() } }
-                }
                 stage('shellcheck') {
                     agent { label 'podman' }
                     steps {
                         buildPush(env.release_shellcheck, "--build-arg https_proxy=${env.HTTPS_PROXY} src/shellcheck")
-                    }
-                    post { always { cleanWs() } }
-                }
-                stage('tflint') {
-                    agent { label 'podman' }
-                    steps {
-                        buildPush(env.release_tflint, "--build-arg https_proxy=${env.HTTPS_PROXY} src/tflint")
                     }
                     post { always { cleanWs() } }
                 }
@@ -188,7 +149,6 @@ pipeline {
                         sh 'make python'
                         sh 'echo $DH_CREDS_PSW | podman login -u $DH_CREDS_USR --password-stdin docker.io'
                         sh "podman push docker.io/${env.release_ansible}"
-                        sh "podman push docker.io/${env.release_ansiblebuilder}"
                         sh "podman push docker.io/${env.release_ansiblelint}"
                         sh "podman push docker.io/${env.release_checkov}"
                         sh "podman push docker.io/${env.release_properdocs}"

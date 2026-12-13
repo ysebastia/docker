@@ -19,18 +19,6 @@ RUN pipx install ansible-core==2.21.2 \
   && chmod 777 /home/ci/.cache /home/ci/.ansible
 CMD ["/home/ci/.local/bin/ansible"]
 
-FROM base AS ansible-builder
-RUN apk add --no-cache \
-bash=5.3.9-r1 \
-docker-cli=29.9.3-r1 \
-docker=29.9.3-r1 \
-openssl=3.5.9-r1 \
-py3-docker-py=7.1.0-r1 \
-py3-openssl=26.1.0-r0
-USER ci
-RUN pipx install ansible-builder==3.1.1
-CMD ["/home/ci/.local/bin/ansible-builder"]
-
 FROM base AS ansible-lint
 RUN apk add --no-cache \
   gcc=15.2.0-r5 \
