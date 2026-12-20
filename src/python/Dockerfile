@@ -23,9 +23,9 @@ FROM base AS ansible-lint
 RUN apk add --no-cache \
   gcc=15.2.0-r5 \
   musl-dev=1.2.6-r3 \
-  openssl=3.5.9-r1 \
+  openssl=3.5.10-r0 \
   py3-openssl=26.1.0-r0 \
-  python3-dev=3.14.10-r1
+  python3-dev=3.14.11-r0
 USER ci
 RUN pipx install ansible-lint==26.6.0 \
   && pipx install ansible-lint-junit==0.17.8 \
