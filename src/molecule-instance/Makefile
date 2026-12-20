@@ -1,4 +1,4 @@
-debian_version = 13.7
+debian_version = 13.8
 redhat9_version = 9.9
 redhat10_version = 10.3
 debian = docker.io/ysebastia/molecule:debian-$(debian_version)

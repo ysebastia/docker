@@ -54,7 +54,7 @@ pipeline {
         release_csslint = "ysebastia/csslint:1.0.5-1"
         release_hadolint = "ysebastia/hadolint:2.14.0"
         release_molecule = "ysebastia/molecule:26.11.0"
-        release_molecule_debian = "ysebastia/molecule:debian-13.7"
+        release_molecule_debian = "ysebastia/molecule:debian-13.8"
         release_molecule_rhel10 = "ysebastia/molecule:rhel-10.3"
         release_molecule_rhel9 = "ysebastia/molecule:rhel-9.9"
         release_molecule_ubuntu22 = "ysebastia/molecule:ubuntu-22.04"

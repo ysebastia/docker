@@ -1,4 +1,4 @@
-ARG VERSION_OS=13.7
+ARG VERSION_OS=13.8
 
 FROM docker.io/debian:${VERSION_OS}-slim
 ARG DEBIAN_FRONTEND=noninteractive
