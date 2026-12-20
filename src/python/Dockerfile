@@ -9,7 +9,7 @@ RUN apk add --no-cache \
   curl=8.23.0-r0 \
   git=2.54.1-r0 \
   pipx=1.14.0-r0 \
-  python3=3.14.10-r1 \
+  python3=3.14.11-r0 \
   && addgroup -S ci && adduser -S ci -G ci
 
 FROM base AS ansible
