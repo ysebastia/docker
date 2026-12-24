@@ -1,15 +1,15 @@
 FROM docker.io/ysebastia/ansible:2.21.2 AS builder
 USER root
 RUN apk add --no-cache \
-bash=5.3.9-r1 \
-docker-cli=29.9.3-r1 \
-docker=29.9.3-r1 \
+bash=5.3.9-r2 \
+docker-cli=29.10.2-r0 \
+docker=29.10.2-r0 \
 openssl=3.5.10-r0 \
-py3-docker-py=7.1.0-r1 \
-py3-openssl=26.1.0-r0 \
+py3-docker-py=7.2.0-r0 \
+py3-openssl=26.4.0-r0 \
 rsync=3.5.2-r1 \
 sshpass=1.10-r0 \
-sudo=1.9.17_p2-r2
+sudo=1.9.17_p2-r4
 COPY docker.requirements.yml /root/requirements.yml
 COPY run_molecule.bash /usr/local/bin/
 COPY coverage.bash /usr/local/bin/
