@@ -48,9 +48,9 @@ pipeline {
         DH_CREDS=credentials('docker')
         QUALITY_DOCKERFILE = "1"
         release_ansible = "ysebastia/ansible:2.21.2"
-        release_ansiblelint = "ysebastia/ansible-lint:26.6.0"
-        release_checkov = "ysebastia/checkov:3.2.495"
-        release_cloc = "ysebastia/cloc:2.08"
+        release_ansiblelint = "ysebastia/ansible-lint:26.11.1"
+        release_checkov = "ysebastia/checkov:3.4.16"
+        release_cloc = "ysebastia/cloc:2.12"
         release_csslint = "ysebastia/csslint:1.0.5-1"
         release_hadolint = "ysebastia/hadolint:2.14.0"
         release_molecule = "ysebastia/molecule:26.11.0"
@@ -60,7 +60,7 @@ pipeline {
         release_molecule_ubuntu22 = "ysebastia/molecule:ubuntu-22.04"
         release_molecule_ubuntu24 = "ysebastia/molecule:ubuntu-24.04"
         release_properdocs = "ysebastia/properdocs:1.6.7"
-        release_pylint = "ysebastia/pylint:4.0.4"
+        release_pylint = "ysebastia/pylint:4.2.1"
         release_shellcheck = "ysebastia/shellcheck:0.11.0"
         release_yamllint = "ysebastia/yamllint:1.38.0"
     }

@@ -1,4 +1,4 @@
-FROM alpine:3.24.1 AS base
+FROM alpine:3.25.1 AS base
 ARG HTTPS_PROXY
 ARG HTTP_PROXY
 ENV http_proxy=$HTTP_PROXY
@@ -6,9 +6,9 @@ ENV https_proxy=$HTTPS_PROXY
 ENV HOME=/home/ci
 ENV PATH="/home/ci/.local/bin:$PATH"
 RUN apk add --no-cache \
-  curl=8.23.0-r0 \
-  git=2.54.1-r0 \
-  pipx=1.14.0-r0 \
+  curl=8.24.0-r0 \
+  git=2.56.1-r0 \
+  pipx=1.18.16-r0 \
   python3=3.14.11-r0 \
   && addgroup -S ci && adduser -S ci -G ci
 
@@ -21,13 +21,13 @@ CMD ["/home/ci/.local/bin/ansible"]
 
 FROM base AS ansible-lint
 RUN apk add --no-cache \
-  gcc=15.2.0-r5 \
-  musl-dev=1.2.6-r3 \
+  gcc=15.2.0-r9 \
+  musl-dev=1.2.6-r7 \
   openssl=3.5.10-r0 \
-  py3-openssl=26.1.0-r0 \
+  py3-openssl=26.4.0-r0 \
   python3-dev=3.14.11-r0
 USER ci
-RUN pipx install ansible-lint==26.6.0 \
+RUN pipx install ansible-lint==26.11.1 \
   && pipx install ansible-lint-junit==0.17.8 \
   && pipx install yamllint==1.38.0 \
   && pipx install ansible-core==2.21.2 \
@@ -37,14 +37,14 @@ CMD ["/home/ci/.local/bin/ansible-lint"]
 
 FROM base AS checkov
 RUN apk add --no-cache \
-  py3-setuptools-rust=1.12.1-r0
+  py3-setuptools-rust=1.14.0-r0
 USER ci
-RUN pipx install checkov==3.2.495
+RUN pipx install checkov==3.4.16
 CMD ["/home/ci/.local/bin/checkov"]
 
 FROM base AS pylint
 USER ci
-RUN pipx install pylint==4.0.4
+RUN pipx install pylint==4.2.1
 CMD ["/home/ci/.local/bin/pylint"]
 
 FROM base AS yamllint
