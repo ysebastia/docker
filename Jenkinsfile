@@ -12,6 +12,20 @@ def podman(String image, String cmd) {
       --entrypoint /bin/sh "$PODMAN_IMAGE" -c "$PODMAN_CMD"'''
   }
 }
+// Controle dont la sortie est le journal lu par warnings-ng. Pas de tuyau vers tee,
+// qui masquerait le code de retour : un outil en panne doit faire echouer l'etape.
+// alertes : codes de retour qui signalent de simples alertes ('1|2'), admis seulement
+// si le journal n'est pas vide ; c'est alors le seuil de qualite qui decide.
+def controle(String image, String cmd, String journal, String alertes) {
+  podman(image, """${cmd} > ${journal}; rc=\$?
+    cat ${journal}
+    case \$rc in
+      0) exit 0 ;;
+      ${alertes}) [ -s ${journal} ] && exit 0 ;;
+    esac
+    echo "${journal} : outil en panne, code \$rc" >&2
+    exit 1""")
+}
 // Image d'outil construite depuis src/<outil> du depot (equivalent de l'ancien
 // agent dockerfile), taguee localement.
 def localTool(String tool) {
@@ -33,8 +47,7 @@ def buildPush(String image, String args) {
 }
 def hadolint(quality) {
   def image = localTool('hadolint')
-  sh 'touch hadolint.json'
-  podman(image, '/usr/local/bin/hadolint.bash | tee -a hadolint.json')
+  controle(image, '/usr/local/bin/hadolint.bash', 'hadolint.json', '0')
   recordIssues enabledForFailure: true, qualityGates: [[threshold: quality, type: 'TOTAL', unstable: false]], tools: [hadoLint(pattern: 'hadolint.json')]
   archiveArtifacts artifacts: 'hadolint.json', followSymlinks: false
   sh 'rm hadolint.json'
@@ -61,7 +74,7 @@ pipeline {
         release_molecule_ubuntu24 = "ysebastia/molecule:ubuntu-24.04"
         release_properdocs = "ysebastia/properdocs:1.6.7"
         release_pylint = "ysebastia/pylint:4.2.1"
-        release_shellcheck = "ysebastia/shellcheck:0.11.0"
+        release_shellcheck = "ysebastia/shellcheck:0.11.0-1"
         release_yamllint = "ysebastia/yamllint:1.38.0"
     }
     stages {
@@ -93,8 +106,7 @@ pipeline {
                     steps {
                         script {
                             def image = localTool('shellcheck')
-                            sh 'touch shellcheck.xml'
-                            podman(image, '/usr/local/bin/shellcheck.bash | tee -a shellcheck.xml')
+                            controle(image, '/usr/local/bin/shellcheck.bash', 'shellcheck.xml', '0')
                         }
                         recordIssues(tools: [
                             checkStyle(pattern: 'shellcheck.xml')

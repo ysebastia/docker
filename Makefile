@@ -30,7 +30,7 @@ python: ansible ansible-lint checkov pylint yamllint properdocs
 other: cloc shellcheck hadolint
 
 shellcheck:
-	podman build --no-cache src/shellcheck -t docker.io/ysebastia/shellcheck:0.11.0
+	podman build --no-cache src/shellcheck -t docker.io/ysebastia/shellcheck:0.11.0-1
 
 cloc:
 	podman build --no-cache src/cloc -t docker.io/ysebastia/cloc:2.12

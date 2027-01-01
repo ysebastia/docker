@@ -18,12 +18,6 @@ Format : `{S|M|L · P1-3 · contexte}` en fin de première ligne (skill `taches`
 
 - [ ] Ajouter une cible `make` de contrôle des versions apk épinglées : comparer les `paquet=version` des Dockerfile à base `alpine` à `apk policy` dans l'image de base, pour corriger avant que Jenkins casse (builds 10 et 11 de décembre 2026 : python3, python3-dev, openssl retirés du dépôt alpine 3.24) {S · P2 · pc}
 
-- [ ] Faire échouer l'étape quand un outil de contrôle plante, dans les Jenkinsfile de tous les dépôts {S · P1 · pc}
-      `outil | tee fichier` rend le code de `tee`. Essai du 01/01/2027 : pylint avec une
-      configuration absente donne un journal vide et le code 0, donc zéro alerte et une étape
-      verte. Distinguer « alertes trouvées » de « outil en erreur » (pylint : bits 1 et 32), et
-      retirer le `exit 0` de `shellcheck.bash`. À faire une seule fois, dans la bibliothèque
-      partagée Jenkins (`lan.ansible/TODO.md`, « Nettoyage de la CI Jenkins »).
 - [ ] Ajouter `timeout`, `disableConcurrentBuilds` et `buildDiscarder` aux pipelines {S · P2 · pc}
       Aucun Jenkinsfile ne les a : un conteneur bloqué garde un des deux exécuteurs.
 - [ ] Ajouter une étape `pytest` aux pipelines, avec son image {S · P2 · pc}
