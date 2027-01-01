@@ -22,7 +22,7 @@ CMD ["/home/ci/.local/bin/ansible"]
 FROM base AS ansible-lint
 RUN apk add --no-cache \
   gcc=15.2.0-r9 \
-  musl-dev=1.2.6-r7 \
+  musl-dev=1.2.6-r9 \
   openssl=3.5.10-r0 \
   py3-openssl=26.4.0-r0 \
   python3-dev=3.14.11-r0
