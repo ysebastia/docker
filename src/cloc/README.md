@@ -13,7 +13,7 @@ Jenkins stage
 stage ('Cloc') {
   agent {
     docker {
-      image 'ysebastia/cloc:2.08'
+      image 'ysebastia/cloc:2.12'
     }
   }
   steps {

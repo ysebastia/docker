@@ -37,3 +37,7 @@ cloc:
 
 hadolint:
 	podman build --no-cache src/hadolint -t docker.io/ysebastia/hadolint:2.14.0
+
+# Versions apk epinglees encore disponibles ? A lancer avant de pousser.
+apk-versions:
+	tools/apk_versions.bash

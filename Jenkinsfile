@@ -4,10 +4,12 @@
 // ~/.ansible d'une commande a l'autre sans que find . le parcoure),
 // proxy fourni par containers.conf. La commande passe par une
 // variable : pas de souci de quotes.
+// --timeout : conteneur bloque arrete apres 30 min, pour rendre l'executeur (pas de
+// delai global : il compterait l'attente en file pendant molecule).
 def podman(String image, String cmd) {
   withEnv(["PODMAN_IMAGE=${image}", "PODMAN_CMD=${cmd}"]) {
     sh '''mkdir -p "$WORKSPACE@tmp/home"
-      podman run --rm --user 0:0 -v "$WORKSPACE:/work:Z" -v "$WORKSPACE@tmp/home:/podman-home:Z" \\
+      podman run --rm --timeout 1800 --user 0:0 -v "$WORKSPACE:/work:Z" -v "$WORKSPACE@tmp/home:/podman-home:Z" \\
       -w /work -e HOME=/podman-home \\
       --entrypoint /bin/sh "$PODMAN_IMAGE" -c "$PODMAN_CMD"'''
   }
@@ -29,20 +31,24 @@ def controle(String image, String cmd, String journal, String alertes) {
 // Image d'outil construite depuis src/<outil> du depot (equivalent de l'ancien
 // agent dockerfile), taguee localement.
 def localTool(String tool) {
-  sh "podman build --build-arg https_proxy=${env.HTTPS_PROXY} -t localhost/ci/${tool} src/${tool}"
+  timeout(time: 30, unit: 'MINUTES') {
+    sh "podman build --build-arg https_proxy=${env.HTTPS_PROXY} -t localhost/ci/${tool} src/${tool}"
+  }
   return "localhost/ci/${tool}"
 }
 // Construction et publication sur docker.io. Fichier d'authentification propre a
 // l'etape : les builds paralleles sur le meme agent ne partagent pas de login.
 def buildPush(String image, String args) {
   withEnv(["PODMAN_IMAGE=docker.io/${image}", "PODMAN_ARGS=${args}"]) {
-    sh '''podman build $PODMAN_ARGS -t "$PODMAN_IMAGE"
+    timeout(time: 30, unit: 'MINUTES') {
+      sh '''podman build $PODMAN_ARGS -t "$PODMAN_IMAGE"
       AUTH=$(mktemp)
       trap 'rm -f "$AUTH"' EXIT
       # podman login refuse un fichier vide (JSON invalide) : objet vide.
       echo '{}' > "$AUTH"
       echo "$DH_CREDS_PSW" | podman login --authfile "$AUTH" -u "$DH_CREDS_USR" --password-stdin docker.io
       podman push --authfile "$AUTH" "$PODMAN_IMAGE"'''
+    }
   }
 }
 def hadolint(quality) {
@@ -57,6 +63,10 @@ pipeline {
     // par le pipeline pendant les etapes paralleles). Chaque agent recupere la
     // branche construite (checkout scm implicite du multibranch).
     agent none
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '30'))
+        disableConcurrentBuilds()
+    }
     environment {
         DH_CREDS=credentials('docker')
         QUALITY_DOCKERFILE = "1"
@@ -158,7 +168,9 @@ pipeline {
                 stage('python') {
                     agent { label 'rhel' }
                     steps {
-                        sh 'make python'
+                        timeout(time: 2, unit: 'HOURS') {
+                            sh 'make python'
+                        }
                         sh 'echo $DH_CREDS_PSW | podman login -u $DH_CREDS_USR --password-stdin docker.io'
                         sh "podman push docker.io/${env.release_ansible}"
                         sh "podman push docker.io/${env.release_ansiblelint}"
@@ -178,7 +190,9 @@ pipeline {
                 stage('molecule') {
                     agent { label 'rhel' }
                     steps {
-                        sh 'make molecule molecule_os'
+                        timeout(time: 2, unit: 'HOURS') {
+                            sh 'make molecule molecule_os'
+                        }
                         sh 'echo $DH_CREDS_PSW | podman login -u $DH_CREDS_USR --password-stdin docker.io'
                         sh "podman push docker.io/${env.release_molecule}"
                         sh "podman push docker.io/${env.release_molecule_debian}"
